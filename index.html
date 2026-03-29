@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Winza Bingo</title>
+
+<style>
+body {
+  margin:0;
+  font-family: Arial;
+  background:#0f2a36;
+  color:golden;
+  text-align:center;
+}
+
+.overlay { padding:15px; }
+
+.grid300 {
+  display:grid;
+  grid-template-columns:repeat(10,1fr);
+  gap:6px;
+  margin-top:10px;
+}
+
+.box {
+  background:#123d4a;
+  padding:10px;
+  border-radius:8px;
+  cursor:pointer;
+}
+
+.selected {
+  background:#00c853;
+}
+
+.preview { margin-top:15px; }
+
+.card-grid {
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:5px;
+  margin-top:10px;
+}
+
+.cell {
+  background:white;
+  color:black;
+  padding:10px;
+  border-radius:6px;
+  font-weight:bold;
+}
+
+.free {
+  background:gold;
+  color:black;
+}
+
+button {
+  padding:12px 20px;
+  margin-top:15px;
+  border:none;
+  border-radius:10px;
+  background:#ff9800;
+  color:white;
+  font-size:16px;
+}
+
+input {
+  padding:8px;
+  margin:5px 0;
+  border-radius:6px;
+  border:none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="overlay" ondblclick="openAdmin()">
+
+<h2>🎮 Winza Bingo</h2>
+<p>💰 Balance: <span id="balance">0</span></p>
+
+<!-- Registration / Login -->
+<div id="loginDiv">
+  <input id="userId" placeholder="Enter your ID">
+  <input id="userPhone" placeholder="Phone number (for new users)">
+  <button onclick="registerOrLogin()">Register / Login</button>
+</div>
+
+<p>🎟 Select up to 3 cards (10 birr each)</p>
+<div id="cards300" class="grid300"></div>
+
+<div id="preview" class="preview"></div>
+
+<button onclick="joinGame()">Join Game</button>
+
+<!-- Admin Panel -->
+<div id="admin" style="display:none; background:#222; padding:15px; border-radius:10px; margin-top:20px;">
+  <h3>Admin Panel</h3>
+  <input id="targetId" placeholder="User ID"><br>
+  <input id="amount" placeholder="Amount"><br>
+  <button onclick="addMoney()">Add Money</button>
+</div>
+
+<script>
+let selectedIndexes = [];
+let allCards = [];
+let currentPlayer = null;
+
+// RANDOM FUNCTION
+function rand(min,max){
+  return Math.floor(Math.random()*(max-min+1))+min;
+}
+
+// GENERATE ONE BINGO CARD
+function generateCard(){
+  let B=[], I=[], N=[], G=[], O=[];
+  while(B.length<5){ let n=rand(1,15); if(!B.includes(n)) B.push(n); }
+  while(I.length<5){ let n=rand(16,30); if(!I.includes(n)) I.push(n); }
+  while(N.length<5){ let n=rand(31,45); if(!N.includes(n)) N.push(n); }
+  while(G.length<5){ let n=rand(46,60); if(!G.includes(n)) G.push(n); }
+  while(O.length<5){ let n=rand(61,75); if(!O.includes(n)) O.push(n); }
+
+  let card = [];
+  for(let i=0;i<5;i++){ card.push(B[i], I[i], N[i], G[i], O[i]); }
+  card[12] = "FREE"; // FREE SPACE
+  return card;
+}
+
+// GENERATE 300 CARDS
+function generateAllCards(){
+  for(let i=0;i<300;i++){
+    allCards.push(generateCard());
+  }
+}
+
+// RENDER 300 SELECT BOXES
+function render300(){
+  let container=document.getElementById("cards300");
+  container.innerHTML="";
+  for(let i=0;i<300;i++){
+    let div=document.createElement("div");
+    div.className="box";
+    div.innerText=i+1;
+    div.onclick=()=>toggleCard(i, div);
+    container.appendChild(div);
+  }
+}
+
+// SELECT / DESELECT
+function toggleCard(index, el){
+  if(selectedIndexes.includes(index)){
+    selectedIndexes = selectedIndexes.filter(i=>i!==index);
+    el.classList.remove("selected");
+  } else {
+    if(selectedIndexes.length>=3){
+      alert("Max 3 cards");
+      return;
+    }
+    selectedIndexes.push(index);
+    el.classList.add("selected");
+  }
+  renderPreview();
+}
+
+// PREVIEW SELECTED
+function renderPreview(){
+  let container=document.getElementById("preview");
+  container.innerHTML="";
+  selectedIndexes.forEach(i=>{
+    let card = allCards[i];
+    let title=document.createElement("h4");
+    title.innerText="Card #"+(i+1);
+    container.appendChild(title);
+
+    let grid=document.createElement("div");
+    grid.className="card-grid";
+    card.forEach(n=>{
+      let c=document.createElement("div");
+      c.className="cell";
+      if(n==="FREE"){ c.classList.add("free"); c.innerText="★"; } else { c.innerText=n; }
+      grid.appendChild(c);
+    });
+    container.appendChild(grid);
+  });
+}
+
+// JOIN GAME
+function joinGame(){
+  if(!currentPlayer){ alert("Please login first"); return; }
+  if(selectedIndexes.length===0){ alert("Select at least 1 card"); return; }
+  let cost = selectedIndexes.length * 10;
+  if(currentPlayer.balance < cost){ alert("Not enough balance"); return; }
+
+  currentPlayer.balance -= cost;
+  localStorage.setItem(currentPlayer.id, JSON.stringify(currentPlayer));
+  document.getElementById("balance").innerText = currentPlayer.balance;
+  alert("Joined with "+selectedIndexes.length+" cards 🎉");
+
+  // reset
+  selectedIndexes=[];
+  document.querySelectorAll(".box").forEach(b=>b.classList.remove("selected"));
+  document.getElementById("preview").innerHTML="";
+}
+
+// REGISTER OR LOGIN
+function registerOrLogin(){
+  let id = document.getElementById("userId").value;
+  let phone = document.getElementById("userPhone").value;
+  if(!id){ alert("Enter your ID"); return; }
+
+  let data = localStorage.getItem(id);
+  if(data){
+    currentPlayer = JSON.parse(data);
+    alert("Welcome back!");
+  } else {
+    if(!phone){ alert("Enter phone number for new users"); return; }
+    currentPlayer = {id:id, phone:phone, balance:1000, cards:[]};
+    localStorage.setItem(id, JSON.stringify(currentPlayer));
+    alert("User registered successfully!");
+  }
+  document.getElementById("balance").innerText = currentPlayer.balance;
+}
+
+// ADMIN PANEL
+function openAdmin(){
+  let pass = prompt("Enter Admin Password");
+  if(pass === "fuadiran2129"){
+    document.getElementById("admin").style.display = "block";
+  } else {
+    alert("Wrong password");
+  }
+}
+
+// ADD MONEY
+function addMoney(){
+  let id = document.getElementById("targetId").value;
+  let amount = parseInt(document.getElementById("amount").value);
+  if(!id || isNaN(amount)){ alert("Enter valid ID and amount"); return; }
+
+  let data = localStorage.getItem(id);
+  if(!data){ alert("User not found"); return; }
+
+  data = JSON.parse(data);
+  data.balance += amount;
+  localStorage.setItem(id, JSON.stringify(data));
+  alert(amount + " birr added to user "+id);
+}
+
+// INIT
+generateAllCards();
+render300();
+</script>
+
+</body>
+</html>
